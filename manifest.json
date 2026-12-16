@@ -1,0 +1,23 @@
+{
+  "name": "Inventario ALEN+PRO",
+  "short_name": "Inventario",
+  "description": "Control de inventario ALEN+PRO: entradas, aprobación de Calidad y despachos",
+  "start_url": "/alenpro-inventario/",
+  "scope": "/alenpro-inventario/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0a3d2e",
+  "icons": [
+    {
+      "src": "logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

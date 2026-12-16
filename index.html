@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <meta name="apple-mobile-web-app-title" content="ALEN+PRO"/>
 <title>ALEN+PRO · Inventario</title>
+<link rel="manifest" href="manifest.json"/>
+<link rel="icon" href="logo.png"/>
+<link rel="apple-touch-icon" href="logo.png"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,300;9..144,500&display=swap" rel="stylesheet"/>
@@ -339,7 +342,10 @@ tr:last-child td{border-bottom:none}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getDatabase, ref, onValue, set, remove } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { getDatabase, ref, onValue, set, remove, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+// Fecha de hoy en hora de Colombia (UTC-5). toISOString() usa UTC y después de las 7 p. m. daba la fecha de mañana.
+const hoyCO = () => new Date(Date.now() - 5*3600*1000).toISOString().slice(0,10);
 
 const firebaseConfig = {
   apiKey: "AIzaSyB7KbW_QX-ymuRxwNh9byx6hICLEUcRpKE",
@@ -583,21 +589,30 @@ window.registrarSalida=async function(){
   const inv=inventario[eid];
   if(!inv||inv.sacos<sacos){alert('Stock insuficiente. Disponible: '+(inv?inv.sacos:0)+' sacos.');return;}
   if(inv.semaforo==='rojo'){alert('Producto retenido. No se puede despachar.');return;}
-  const kgT=sacos*(inv.peso||0);
-  inv.sacos-=sacos;
-  inv.kg-=kgT;
-  const salida={id:Date.now(),tipo:'salida',ref:refVal,lote:inv.lote,sacos,kgTeorico:kgT,kgBascula:kgB,tiquete,fechaDespacho:fecha,destino,estado:'salida',mercado:inv.mercado,codigo:inv.codigo,semaforo:inv.semaforo,fechaReg:new Date().toLocaleString('es-CO')};
-  if(inv.sacos<=0){
-    await eliminarInv(eid);
-    delete inventario[eid];
-  }else{
-    await guardarInv(inv);
-  }
+  // Descontar el stock con una transacción: si otra persona despachó del mismo lote
+  // al mismo tiempo, Firebase vuelve a calcular con el saldo real y no deja quedar en negativo.
+  let invAntes=null, motivo='';
+  let res;
+  try{
+    res=await runTransaction(ref(db,`inventario/${eid}`), cur=>{
+      invAntes=null; motivo='';
+      if(cur===null) return null; // Firebase reintenta con el dato del servidor si existe
+      if(cur.semaforo==='rojo'){ motivo='Producto retenido. No se puede despachar.'; return; }
+      if((cur.sacos||0)<sacos){ motivo='Stock insuficiente. Disponible: '+(cur.sacos||0)+' sacos.'; return; }
+      invAntes={...cur};
+      const restantes=cur.sacos-sacos;
+      if(restantes<=0) return null; // lote agotado: se elimina del inventario
+      return {...cur, sacos:restantes, kg:(cur.kg||0)-sacos*(cur.peso||0)};
+    });
+  }catch(e){ console.error(e); alert('No se pudo registrar la salida. Revise la conexión e intente de nuevo.'); return; }
+  if(!res.committed || !invAntes){ alert(motivo||'Este lote ya no está en el inventario.'); return; }
+  const kgT=sacos*(invAntes.peso||0);
+  const salida={id:Date.now(),tipo:'salida',ref:refVal,lote:invAntes.lote,sacos,kgTeorico:kgT,kgBascula:kgB,tiquete,fechaDespacho:fecha,destino,estado:'salida',mercado:invAntes.mercado,codigo:invAntes.codigo,semaforo:invAntes.semaforo,fechaReg:new Date().toLocaleString('es-CO')};
   await guardarMov(salida);
   ['s-ref','s-sacos','s-kg-bascula','s-tiquete','s-destino'].forEach(f=>document.getElementById(f).value='');
   document.getElementById('s-lote').innerHTML='<option>Ref. primero</option>';
   document.getElementById('s-kg-teorico').value='';
-  document.getElementById('s-fecha').value=new Date().toISOString().split('T')[0];
+  document.getElementById('s-fecha').value=hoyCO();
   alert('✅ Salida registrada.');
 };
 
@@ -728,7 +743,7 @@ function renderDashboard(){
     :'<div class="empty"><div class="empty-icon">📊</div>Sin movimientos</div>';
 }
 
-document.getElementById('s-fecha').value=new Date().toISOString().split('T')[0];
+document.getElementById('s-fecha').value=hoyCO();
 </script>
 </body>
 </html>
