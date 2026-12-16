@@ -341,7 +341,9 @@ tr:last-child td{border-bottom:none}
 </div>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import * as firebaseAuth from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { iniciarApu } from "https://sgvalenpro-pixel.github.io/alenpro-hub/apu-sesion.js";
 import { getDatabase, ref, onValue, set, remove, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
 // Fecha de hoy en hora de Colombia (UTC-5). toISOString() usa UTC y después de las 7 p. m. daba la fecha de mañana.
@@ -357,7 +359,8 @@ const firebaseConfig = {
   appId: "1:507355294371:web:d0e14685a8a550400bed16"
 };
 
-const app = initializeApp(firebaseConfig);
+// Sesión del APu (Firebase Authentication): la base solo se usa después de ingresar.
+const { app } = await iniciarApu({ firebaseApp: { initializeApp, getApps }, firebaseAuth, nombreApp: 'Inventario' });
 const db = getDatabase(app);
 
 let inventario = {};
